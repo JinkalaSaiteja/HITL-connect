@@ -103,7 +103,9 @@ The test database is created and deleted automatically.
 ## Android APK
 
 The branded Android app is a WebView wrapper for the running HITL server.
-The ready-to-install debug APK is generated at `dist/HITL-Connect.apk`.
+The signed release APK is published at:
+
+https://github.com/JinkalaSaiteja/HITL-connect/releases/latest
 
 ```bash
 npm run android:apk
