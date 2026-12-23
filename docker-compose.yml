@@ -1,0 +1,83 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-hitl_connect}
+      MYSQL_USER: ${DB_USER:-hitl}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-hitl}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:-hitl_connect}
+      DB_SSL: false
+      NODE_ENV: production
+      TRUST_PROXY: true
+      PORT: 3000
+    expose:
+      - "3000"
+
+  setup:
+    build: .
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-hitl}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:-hitl_connect}
+      DB_SSL: false
+      FACE_KEY: ${FACE_KEY:?Set FACE_KEY in .env}
+      HR_NAME: ${HR_NAME:-HR Admin}
+      HR_EMAIL: ${HR_EMAIL:?Set HR_EMAIL in .env}
+      HR_PASSWORD: ${HR_PASSWORD:?Set HR_PASSWORD in .env}
+      CEO_NAME: ${CEO_NAME:-Chief Executive}
+      CEO_EMAIL: ${CEO_EMAIL:?Set CEO_EMAIL in .env}
+      CEO_PASSWORD: ${CEO_PASSWORD:?Set CEO_PASSWORD in .env}
+    command: ["npm", "run", "setup"]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  mysql-data:
+  caddy-data:
+  caddy-config:

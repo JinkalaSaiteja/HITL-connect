@@ -1,0 +1,190 @@
+-- HITL Connect schema (MySQL 8.0+ / MariaDB 10.6+)
+CREATE TABLE IF NOT EXISTS departments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL UNIQUE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS shifts (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(60) NOT NULL UNIQUE,
+  start_time TIME NOT NULL,
+  end_time TIME NOT NULL,
+  grace_minutes INT NOT NULL DEFAULT 15,
+  full_day_minutes INT NOT NULL DEFAULT 480,
+  half_day_minutes INT NOT NULL DEFAULT 240
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS offices (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  lat DECIMAL(10,7) NOT NULL,
+  lng DECIMAL(10,7) NOT NULL,
+  radius_m INT NOT NULL DEFAULT 100
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  emp_code VARCHAR(20) NOT NULL UNIQUE,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  phone VARCHAR(20),
+  password_hash VARCHAR(100) NOT NULL,
+  role ENUM('HR','CEO','EMPLOYEE') NOT NULL DEFAULT 'EMPLOYEE',
+  department_id INT,
+  designation VARCHAR(80),
+  date_of_joining DATE NOT NULL,
+  shift_id INT,
+  office_id INT,
+  monthly_salary DECIMAL(12,2) NOT NULL DEFAULT 0,
+  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+  must_change_password TINYINT(1) NOT NULL DEFAULT 1,
+  failed_logins INT NOT NULL DEFAULT 0,
+  locked_until DATETIME,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (department_id) REFERENCES departments(id),
+  FOREIGN KEY (shift_id) REFERENCES shifts(id),
+  FOREIGN KEY (office_id) REFERENCES offices(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id INT NOT NULL,
+  csrf CHAR(48) NOT NULL,
+  created_at DATETIME NOT NULL,
+  last_seen DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id INT NOT NULL,
+  expires_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Face templates are AES-256-GCM encrypted. No photographs are stored.
+CREATE TABLE IF NOT EXISTS face_profiles (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  status ENUM('pending','approved') NOT NULL,
+  template VARBINARY(8192) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY (user_id, status),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS attendance (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  work_date DATE NOT NULL,
+  check_in DATETIME NOT NULL,
+  check_out DATETIME,
+  mode ENUM('OFFICE','WFH','ON_DUTY') NOT NULL DEFAULT 'OFFICE',
+  in_lat DECIMAL(10,7), in_lng DECIMAL(10,7), in_distance_m INT, in_face_distance DECIMAL(5,3),
+  out_lat DECIMAL(10,7), out_lng DECIMAL(10,7), out_distance_m INT, out_face_distance DECIMAL(5,3),
+  late_minutes INT NOT NULL DEFAULT 0,
+  worked_minutes INT NOT NULL DEFAULT 0,
+  overtime_minutes INT NOT NULL DEFAULT 0,
+  source ENUM('APP','REGULARIZED') NOT NULL DEFAULT 'APP',
+  UNIQUE KEY (user_id, work_date),
+  KEY (work_date),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS leave_types (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(10) NOT NULL UNIQUE,
+  name VARCHAR(60) NOT NULL,
+  annual_quota DECIMAL(5,1) NOT NULL,
+  paid TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS requests (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  type ENUM('LEAVE','WFH','ON_DUTY','REGULARIZATION','EXPENSE','FACE') NOT NULL,
+  leave_type_id INT,
+  from_date DATE,
+  to_date DATE,
+  days DECIMAL(5,1),
+  in_time TIME,
+  out_time TIME,
+  amount DECIMAL(12,2),
+  category VARCHAR(60),
+  reason VARCHAR(500) NOT NULL,
+  status ENUM('PENDING','APPROVED','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (user_id, type, status),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (leave_type_id) REFERENCES leave_types(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS approvals (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  request_id INT NOT NULL,
+  approver_id INT NOT NULL,
+  decision ENUM('APPROVED','REJECTED') NOT NULL,
+  comment VARCHAR(300),
+  decided_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY (request_id, approver_id),
+  FOREIGN KEY (request_id) REFERENCES requests(id),
+  FOREIGN KEY (approver_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS holidays (
+  holiday_date DATE PRIMARY KEY,
+  name VARCHAR(100) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(150) NOT NULL,
+  body VARCHAR(2000) NOT NULL,
+  author_id INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (author_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS tickets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  subject VARCHAR(150) NOT NULL,
+  body VARCHAR(2000) NOT NULL,
+  reply VARCHAR(2000),
+  status ENUM('OPEN','CLOSED') NOT NULL DEFAULT 'OPEN',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  message VARCHAR(300) NOT NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (user_id, is_read),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS settings (
+  k VARCHAR(40) PRIMARY KEY,
+  v VARCHAR(500) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS email_log (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  recipient VARCHAR(500) NOT NULL,
+  subject VARCHAR(200) NOT NULL,
+  status ENUM('SENT','FAILED','NOT_CONFIGURED') NOT NULL,
+  error VARCHAR(300),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT,
+  action VARCHAR(60) NOT NULL,
+  detail VARCHAR(500),
+  ip VARCHAR(45),
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

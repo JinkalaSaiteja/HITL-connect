@@ -1,0 +1,9 @@
+{
+  "appId": "com.hitl.connect",
+  "appName": "HITL Connect",
+  "webDir": "public",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#c8102e"
+  }
+}
