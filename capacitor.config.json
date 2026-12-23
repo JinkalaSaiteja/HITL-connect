@@ -3,7 +3,7 @@
   "appName": "HITL Connect",
   "webDir": "public",
   "server": {
-    "url": "https://hitl-connect.onrender.com",
+    "url": "https://hitl-app-production.up.railway.app",
     "cleartext": false
   },
   "android": {
