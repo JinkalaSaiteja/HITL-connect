@@ -2,6 +2,10 @@
   "appId": "com.hitl.connect",
   "appName": "HITL Connect",
   "webDir": "public",
+  "server": {
+    "url": "https://hitl-connect.onrender.com",
+    "cleartext": false
+  },
   "android": {
     "allowMixedContent": false,
     "backgroundColor": "#c8102e"
